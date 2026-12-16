@@ -2,7 +2,7 @@
 // yalnızca gündem başlığına ve "Popüler" sekmesine tıklar; beğeni, retweet, yanıt, takip, yer işareti, paylaşım ve
 // form öğelerine dokunmaz (güvenliTikla bunları reddeder). Şifre ya da kod girmez; oturum yoksa durur.
 // Tempo: her geçişte ayarlardaki aralıkta bekler, kaydırma parça parça (çekimde izlenebilsin, X'e yük olmasın).
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { BrowserContext, Locator, Page } from 'playwright-core';
 
@@ -115,6 +115,14 @@ export function trendAyikla(satirlar: string[], sira: number): Baslik | null {
   return baslik ? { sira, baslik, kategori, gonderi } : null;
 }
 
+/** Linux'ta Chromium'un olağan yerleri (JARVIS_CHROMIUM ile elle de verilebilir) */
+export function chromiumYolu(): string | null {
+  const adaylar = [process.env.JARVIS_CHROMIUM, '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/brave-browser'];
+  for (const a of adaylar) if (a && existsSync(a)) return a;
+  return null;
+}
+
 export const bekle = (ms: number) => new Promise(r => setTimeout(r, ms));
 export const rastgeleBekleme = (a: [number, number], r = Math.random) => Math.round(a[0] + r() * (a[1] - a[0]));
 
@@ -128,11 +136,20 @@ export class GundemTarayici implements GundemSurucu {
     const { chromium } = await import('playwright-core');
     const dir = this.ayar.profil_klasoru.replace(/^~/, homedir());
     mkdirSync(dir, { recursive: true });
-    this.ctx = await chromium.launchPersistentContext(dir, {
-      headless: false, channel: this.ayar.tarayici_kanali || 'chrome',
+    const ortak = {
+      headless: false,
       viewport: { width: this.ayar.pencere[0], height: this.ayar.pencere[1] },
       args: [`--window-size=${this.ayar.pencere[0]},${this.ayar.pencere[1] + 90}`], locale: 'tr-TR',
-    });
+    };
+    try {
+      this.ctx = await chromium.launchPersistentContext(dir, { ...ortak, channel: this.ayar.tarayici_kanali || 'chrome' });
+    } catch (e) {
+      // Google Chrome kurulu değilse (Linux Mint'te çoğu zaman Chromium vardır): bilinen Chromium yolları
+      const yol = chromiumYolu();
+      if (!yol) throw new Error(`Chrome/Chromium bulunamadı. Linux Mint: "sudo apt install chromium" ya da Google Chrome kurun. (${(e as Error).message.split('\n')[0]})`);
+      this.log(`Chrome bulunamadı, Chromium kullanılıyor: ${yol}`);
+      this.ctx = await chromium.launchPersistentContext(dir, { ...ortak, executablePath: yol });
+    }
     this.page = this.ctx.pages()[0] ?? (await this.ctx.newPage());
   }
   async kapat() { await this.ctx?.close().catch(() => {}); this.ctx = null; this.page = null; }

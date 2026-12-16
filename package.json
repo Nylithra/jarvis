@@ -7,6 +7,8 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm --prefix web run build",
     "start": "npm run build && npm --prefix server start",
+    "linux:kur": "bash linux/kur.sh",
+    "ultron": "bash linux/jarvis.sh ultron",
     "test": "npm --prefix server run test",
     "models": "npm --prefix server run models",
     "voices": "npm --prefix server run voices",

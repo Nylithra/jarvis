@@ -291,11 +291,11 @@ function UzaktanGuc({ cfg, device, onSave }: { cfg: WakeConfig; device: Device; 
   const kaydet = (p: Partial<typeof g>) => onSave({ uzaktanGuc: { ...g, ...p } });
   const dene = (eylem: 'ac' | 'kapat') => postGuc(eylem, device).then(r => { if (!r.ok) setHata(r.error || 'olmadı'); setTimeout(yenile, 4500); });
   const satirlar: [boolean, string, string][] = d ? [
-    [d.destekli, 'macOS', d.neden || ''],
+    [d.destekli, 'macOS ya da Linux (X11)', d.neden || ''],
     [d.acik, 'Uzaktan güç açık', 'Yukarıdan açın'],
-    [d.uykuEngeli, 'Sistem uykusu engelli (caffeinate)', 'Uzaktan güç açılınca sunucu başlatır'],
-    [!d.kapakKapali, 'MacBook kapağı açık', 'Kapak kapalıyken ekran uyandırılamaz'],
-    [d.ekranKoruyucuSn === 0, 'Ekran koruyucu: Hiçbir zaman', 'Sistem Ayarları → Kilit Ekranı → Ekran koruyucuyu başlat: Hiçbir zaman'],
+    [d.uykuEngeli, 'Sistem uykusu engelli (caffeinate / systemd-inhibit)', 'Uzaktan güç açılınca sunucu başlatır'],
+    [!d.kapakKapali, 'Dizüstü kapağı açık', 'Kapak kapalıyken ekran uyandırılamaz'],
+    [d.ekranKoruyucuSn === 0, 'Ekran koruyucu: Hiçbir zaman', 'Mac: Sistem Ayarları → Kilit Ekranı → Ekran koruyucuyu başlat: Hiçbir zaman · Linux Mint: Sistem Ayarları → Ekran Koruyucu → Ekranı karartma gecikmesi: Hiçbir zaman'],
     [d.hedefBagli, `Hedef bağlı (${DEVICE_LABEL[d.hedef]})`, `${DEVICE_LABEL[d.hedef]} cihazında Jarvis açık kalmalı`],
     [d.dinleyenBagli, `Dinleyen bağlı (${DEVICE_LABEL[d.dinleyen]})`, `${DEVICE_LABEL[d.dinleyen]} cihazında Jarvis açık, mikrofon izni verilmiş olmalı`],
   ] : [];

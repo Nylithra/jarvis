@@ -382,7 +382,7 @@ const gucCfg = () => wakeCfg().uzaktanGuc;
 const gucOlay = (o: Omit<GucOlay, 'type'>) => broadcast({ type: 'guc-durum', ...o });
 const onayTakibi = new OnayTakibi(
   o => broadcast(o),
-  () => kapakKapali ? "Mac'in kapağı kapalı"
+  () => kapakKapali ? 'Dizüstünün kapağı kapalı'
     : !presence().includes(gucCfg().hedef) ? 'Masaüstündeki Jarvis sayfası bağlı değil (sayfa kapalı ya da ağ kopuk)'
     : 'Ekran uyandı ama Jarvis sayfası görünür değil (kilit ekranı ya da başka bir pencere önde olabilir)',
 );

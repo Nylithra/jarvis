@@ -27,6 +27,38 @@ AI_API_KEY=...
 
 Anahtar yoksa uygulama **demo modunda** çalışır: hazır cevaplar + ücretsiz gerçek veriler (hava, TCMB kurları, gündem, Wikipedia). Ayrıntılar aşağıda, "Kolay Kurulum → Adım 5".
 
+## Linux Mint'te kurulum (Groq ile) 🐧
+
+Linux Mint 21/22 (ve Ubuntu/Debian) için tek komut. Sistem paketlerini, Node.js 22'yi, bağımlılıkları kurar, arayüzü derler, Groq anahtarını sorar ve menüye kısayollar ekler:
+
+```bash
+git clone https://github.com/Nylithra/jarvis.git && cd jarvis
+bash linux/kur.sh
+```
+
+- **Groq anahtarı:** [console.groq.com/keys](https://console.groq.com/keys) → *Create API Key* (ücretsiz, kart istemez). Betik anahtarı sınar ve `server/.env`'e `AI_PROVIDER=groq` olarak yazar. Soru sormadan: `GROQ_API_KEY=gsk_... bash linux/kur.sh --evet`
+- **Menüde:** *Jarvis* · *Ultron'un Gözü* · *Ultron · Savaş Modu* · *Jarvis'i Durdur*. Kısayol sunucuyu gerekirse kendisi başlatır ve Chrome/Chromium'u adres çubuksuz bir uygulama penceresinde açar.
+- **Terminalden:** `linux/jarvis.sh` (Jarvis) · `linux/jarvis.sh ultron` · `linux/jarvis.sh savas` · `linux/jarvis.sh durum` (hangi beyin, hangi modeller) · `linux/jarvis.sh durdur` · `linux/jarvis.sh kayit` (sunucu günlüğü) · `linux/jarvis.sh derle` (`git pull` sonrası).
+- **Otomatik başlatma:** kurulumda "evet" dersen sunucu bir systemd kullanıcı servisi olur (`systemctl --user status jarvis`, günlük: `journalctl --user -u jarvis -f`).
+
+**Groq'ta hangi model ne iş yapar** (Groq'un `/models` listesinden kendiliğinden seçilir; `.env`'de `CHAT_MODEL` vb. ile değiştirilebilir):
+
+| İş | Model |
+|---|---|
+| Sohbet ve araçlar | `openai/gpt-oss-120b` (Ayarlar → Beyin'den bağlanınca) ya da `llama-3.3-70b-versatile` (`.env`'den) |
+| Fotoğraf / kamera | `meta-llama/llama-4-scout-17b-16e-instruct` |
+| Ses tanıma | `whisper-large-v3-turbo` (ücretsiz) |
+| Ultron anlatımı, Toplantı Odası | Jarvis `llama-3.3-70b-versatile`, Friday başka bir aileden (ör. Kimi), hakem `llama-3.1-8b-instant`. Düşünce metni sızdıran ya da kısa cevabı düşünmeye harcayan akıl yürütme modelleri (qwen3, gpt-oss, r1) ve guard/compound/ses modelleri burada seçilmez. |
+| Seslendirme | Groq'ta yok: ElevenLabs anahtarı varsa o, yoksa tarayıcının Türkçe sesi. Ultron'un sesi yalnızca ElevenLabs'le; yoksa replikler altyazı olur. |
+
+**Ücretsiz katman sınırı:** Jarvis'in bir isteği (talimatlar + araçlar) ~12 bin token. Groq'un ücretsiz katmanında dakikalık token sınırı aşılırsa (HTTP 413 / 429 "tokens per minute") Jarvis geçmişi kısaltıp bir kez **yedek modelle** (`GROQ_YEDEK_MODEL`, boşsa görüntü modeli Llama 4 Scout) yeniden dener. Sık takılıyorsan `.env`'de `CHAT_MODEL=meta-llama/llama-4-scout-17b-16e-instruct` yap ya da Groq'ta Developer katmanına geç.
+
+**Linux'ta neler farklı:**
+- **Uzaktan Güç** (tabletten "bilgisayarı kapat/aç"): `systemd-inhibit` (uyku engeli), `xset dpms force off/on` (ekran) ve `wmctrl -a Jarvis` (pencereyi öne getirme; yoksa `xdotool`). **X11 oturumu gerekir** (Mint'te varsayılan "Cinnamon"; Wayland'da devre dışı). Ekran koruyucu: Sistem Ayarları → Ekran Koruyucu → gecikme *Hiçbir zaman*. `JARVIS_BROWSER` Linux'ta öne getirilecek pencerenin başlığıdır (varsayılan `Jarvis`).
+- **Gündem Dedektifi:** macOS'taki açık Chrome yerine ayrı bir Playwright penceresi açar. Google Chrome yoksa Chromium kullanılır (`/usr/bin/chromium` vb.; başka yerdeyse `JARVIS_CHROMIUM=/yol`).
+- **Ultron kaydı** (`npm run ultron:kayit`): kurulum `ffmpeg`'i de kurduğu için MP4 çıkar.
+- **Yalnızca macOS:** Bekçi'nin SMS izlemesi (iMessage veritabanı) ve "ekrandaki haberler doğru mu?" (Swift ekran yardımcısı). E-posta Bekçi'si Linux'ta da çalışır.
+
 ## Çalıştırma
 
 ```bash
@@ -845,6 +877,8 @@ Tabletteki Jarvis'e **"bilgisayarı kapat"** dediğinizde Mac'in ekranı gerçek
 7. **Çekim için:** Rahatsız Etme açık, Mac şarja takılı.
 
 **Komutlar:** Aç: "bilgisayarımı aç", "bilgisayarı aç", "bilgisayarı açar mısın", "ekranı aç", "Jarvis bilgisayarı aç". Kapat: "bilgisayarı kapat", "bilgisayarımı kapat", "ekranı kapat", "bilgisayarı uyut", "bekleme moduna al". "Bilgisayarımı açtım", "bilgisayar açık mı", "bilgisayar açılmıyor", "kapatma", "kapattım" komut sayılmaz.
+
+**Linux (Mint, X11):** aynı akış `systemd-inhibit` · `xset dpms force off/on` · `wmctrl -a Jarvis` ile çalışır; kapak durumu `/proc/acpi/button/lid`, ekran koruyucu `gsettings` (Cinnamon) ile okunur. Ayrıntı: yukarıda "Linux Mint'te kurulum".
 
 **Test:** `npm run test:guc:birim` (ifade eşleştirme, komut seçimi, onay zaman aşımı, yeniden bağlanma) · `npm run test:guc` bu Mac'te gerçekten kapatıp açar (5 tur; `TUR=10` ile 10), başarı sayısını ve ortalama süreyi yazar. Hedef: 10 denemenin en az 9'u, komuttan ekranın yanmasına ≤ 1,5 sn.
 

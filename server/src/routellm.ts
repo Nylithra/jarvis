@@ -43,6 +43,14 @@ const dinleyiciler: (() => void)[] = [];
 /** Sağlayıcı değişince (önbellekler sıfırlansın); kayıt anında bir kez de çalışır */
 export const beyinDinle = (fn: () => void) => { dinleyiciler.push(fn); fn(); };
 
+/** Kataloğu belli sağlayıcıda başka bir sağlayıcının model adı (gemini-… Groq'ta, claude-… OpenAI'da …) */
+export function baskaSaglayicininModeli(id: string, model: string | undefined): boolean {
+  if (!model) return false;
+  const sahip: [RegExp, string][] = [[/^gemini-/i, 'gemini'], [/^claude-/i, 'anthropic'], [/^(gpt-|o\d|whisper-1$|tts-1)/i, 'openai']];
+  if (!['gemini', 'groq', 'openai', 'anthropic'].includes(id)) return false; // Abacus, OpenRouter, özel: her ad olabilir
+  return sahip.some(([re, s]) => re.test(model) && s !== id);
+}
+
 function envAyari(): BeyinAyari | null {
   const e = process.env;
   const m = { chat: e.CHAT_MODEL, vision: e.VISION_MODEL, stt: e.STT_MODEL, tts: undefined as string | undefined };
@@ -51,7 +59,8 @@ function envAyari(): BeyinAyari | null {
     // Abacus'ta TTS_MODEL ses kataloğundaki modeldir (tts.ts okur); /audio/speech'te ise modelin kendisi
     if (saglayici(id)?.tts === 'speech') m.tts = e.TTS_MODEL;
     // Eski .env'deki Abacus model adları başka sağlayıcıda çalışmaz
-    for (const k of ['chat', 'vision', 'stt'] as const) if (/^route-llm/i.test(m[k] ?? '')) m[k] = undefined;
+    // (ör. .env.example'daki STT_MODEL=gemini-2.5-flash, Groq seçilince ses tanımayı bozmasın: Groq'ta Whisper seçilir)
+    for (const k of ['chat', 'vision', 'stt'] as const) if (/^route-llm/i.test(m[k] ?? '') || baskaSaglayicininModeli(id, m[k])) m[k] = undefined;
     return { saglayici: id, anahtar: e.AI_API_KEY, adres: e.AI_BASE_URL, modeller: m };
   }
   if (e.ABACUS_API_KEY) return { saglayici: 'abacus', anahtar: e.ABACUS_API_KEY, adres: e.ROUTELLM_BASE_URL, modeller: m };

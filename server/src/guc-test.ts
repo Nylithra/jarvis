@@ -1,7 +1,7 @@
 // Uzaktan Güç birim testleri (gerçek komut çalıştırmaz): komut seçimi, kapak, macOS dışı, onay zaman aşımı,
 // hız sınırı ve olay kimliğiyle yeniden bağlanma. Çalıştır: npm run test:guc:birim
 import { EventEmitter } from 'node:events';
-import { GucDenetleyici, HizSiniri, OnayTakibi, tarayiciAdi, type GucOlay } from './guc.js';
+import { GucDenetleyici, HizSiniri, OnayTakibi, gsettingsSayi, tarayiciAdi, type GucOlay } from './guc.js';
 import { OlayTamponu } from './olaylar.js';
 
 let gecti = 0, kaldi = 0;
@@ -64,17 +64,56 @@ function sahte(o: { kapak?: boolean; koruyucu?: string; hata?: string } = {}) {
   await new Promise(r => setTimeout(r, 650));
   ok(surecler.length === 2, 'kaldırıldıktan sonra yeniden başlatılmaz');
 }
-// ---- macOS dışı
+// ---- Desteklenmeyen sistem (Windows) ve Wayland
 {
-  const d = new GucDenetleyici({ platform: 'linux', calistir: async () => ({ stdout: '' }) });
-  ok(!d.destekli && /macOS/.test(d.nedenDevreDisi || ''), 'macOS dışında devre dışı ve nedeni yazılı');
+  const d = new GucDenetleyici({ platform: 'win32', calistir: async () => ({ stdout: '' }) });
+  ok(!d.destekli && /macOS ve Linux/.test(d.nedenDevreDisi || ''), 'Windows\'ta devre dışı ve nedeni yazılı');
   let hata = '';
   await d.ekraniKapat().catch(e => (hata = e.message));
-  ok(!!hata, 'macOS dışında kapat hata verir');
+  ok(!!hata, 'desteklenmeyen sistemde kapat hata verir');
+  const w = new GucDenetleyici({ platform: 'linux', wayland: true });
+  ok(!w.destekli && /X11/.test(w.nedenDevreDisi || ''), 'Linux Wayland oturumunda devre dışı (X11 gerekir)');
+}
+// ---- Linux (Mint Cinnamon, X11)
+{
+  const komutlar: string[] = [];
+  let kapak = 'state:      open';
+  let wmctrlYok = false;
+  const calistir = async (dosya: string, arg: string[]) => {
+    komutlar.push([dosya, ...arg].join(' '));
+    if (dosya === '/bin/sh') return { stdout: kapak + '\n' };
+    if (dosya === 'wmctrl' && wmctrlYok) throw new Error('ENOENT');
+    if (dosya === 'gsettings' && arg[1] === 'org.cinnamon.desktop.session') return { stdout: 'uint32 0\n' };
+    return { stdout: '' };
+  };
+  const surecler: string[] = [];
+  const baslat = (dosya: string, arg: string[]) => { surecler.push([dosya, ...arg].join(' ')); return Object.assign(new EventEmitter(), { pid: 1, kill() { return true; } }) as any; };
+  const d = new GucDenetleyici({ platform: 'linux', wayland: false, calistir, baslat });
+  ok(d.destekli && d.tarayici === 'Jarvis', 'Linux X11: destekli, öne getirilecek pencere "Jarvis"');
+  await d.ekraniKapat();
+  ok(komutlar.at(-1) === 'xset dpms force off', 'Linux kapat → xset dpms force off');
+  komutlar.length = 0;
+  await d.ekraniAc();
+  ok(komutlar[0].startsWith('/bin/sh -c cat /proc/acpi/button/lid'), 'Linux aç → önce kapak kontrolü (/proc/acpi)');
+  ok(komutlar[1] === 'xset dpms force on', 'Linux aç → xset dpms force on');
+  ok(komutlar.includes('wmctrl -a Jarvis'), 'Linux aç → wmctrl -a Jarvis ile pencere öne gelir');
+  komutlar.length = 0; wmctrlYok = true;
+  await d.ekraniAc();
+  ok(komutlar.at(-1) === 'xdotool search --onlyvisible --name Jarvis windowactivate', 'wmctrl yoksa xdotool');
+  kapak = 'state:      closed';
+  let hata = '';
+  await d.ekraniAc().catch(e => (hata = e.message));
+  ok(/kapağı kapalı/.test(hata), 'Linux: kapak kapalı → hata');
+  ok((await d.ekranKoruyucuSuresi()) === 0, 'Linux ekran koruyucu: gsettings Cinnamon idle-delay okunur');
+  d.uykuyuEngelle();
+  ok(surecler[0]?.startsWith('systemd-inhibit --what=sleep') && surecler[0].endsWith(`tail --pid=${process.pid} -f /dev/null`), 'Linux uyku engeli: systemd-inhibit … tail --pid=<sunucu pid>');
+  d.kapat();
+  ok(gsettingsSayi('uint32 900') === 900 && gsettingsSayi('') === null, 'gsettings çıktısı ayrıştırılır');
 }
 // ---- Tarayıcı adı yalnızca güvenli karakterler
 ok(tarayiciAdi('Safari') === 'Safari' && tarayiciAdi('Arc') === 'Arc', 'tarayıcı adı: Safari / Arc');
 ok(tarayiciAdi('Chrome"; rm -rf ~') === 'Google Chrome' && tarayiciAdi('') === 'Google Chrome', 'tarayıcı adı: tehlikeli ya da boş → Google Chrome');
+ok(tarayiciAdi('', 'linux') === 'Jarvis' && tarayiciAdi('Chromium', 'linux') === 'Chromium', 'Linux: varsayılan pencere başlığı "Jarvis"');
 
 // ---- Onay zaman aşımı
 {

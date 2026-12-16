@@ -16,7 +16,8 @@ let calisiyor: { iptal: boolean } | null = null;
 /** Tarayıcı çalıştırmalar arasında açık kalır (girişten sonra ve çekimde son sayfa görünsün); kapandıysa yeniden açılır */
 let acik: { tur: string; s: GundemSurucu } | null = null;
 async function tarayiciAl(ayar: GundemAyar): Promise<GundemSurucu> {
-  const tur = ayar.tarayici ?? 'mevcut';
+  // 'mevcut' (açık Chrome'u AppleScript ile yönetmek) yalnızca macOS'ta; Linux/Windows'ta ayrı Playwright penceresi
+  const tur = process.platform === 'darwin' ? (ayar.tarayici ?? 'mevcut') : 'ayri';
   if (acik?.tur === tur && (await acik.s.canli().catch(() => false))) {
     try { await acik.s.oneGetir(); return acik.s; } catch { /* pencere kapanmış */ }
   }

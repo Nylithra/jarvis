@@ -32,8 +32,30 @@ t('Claude: en yeni sonnet (tarih eki sürüm sayılmaz)', P.modelSec(s('anthropi
 t('Claude: sonnet 4.5 > sonnet 4 (tarih eki)', P.modelSec(s('anthropic'), 'chat', claude.slice(0, 3)) === 'claude-sonnet-4-5-20250929', P.modelSec(s('anthropic'), 'chat', claude.slice(0, 3)));
 const groq = ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'whisper-large-v3', 'whisper-large-v3-turbo', 'meta-llama/llama-4-scout-17b-16e-instruct'];
 t('Groq: sohbet gpt-oss, ses tanıma whisper turbo, görüntü llama-4', P.modelSec(s('groq'), 'chat', groq) === 'openai/gpt-oss-120b' && P.modelSec(s('groq'), 'stt', groq) === 'whisper-large-v3-turbo' && P.modelSec(s('groq'), 'vision', groq) === 'meta-llama/llama-4-scout-17b-16e-instruct');
+// Groq'un tam listesi: Toplantı/Ultron modelleri guard, compound, ses ve akıl yürütme (düşünce sızdıran) modellerini almaz
+{
+  const { modelleriSec } = await import('./toplanti/modeller.js');
+  const tam = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b',
+    'moonshotai/kimi-k2-instruct', 'meta-llama/llama-guard-4-12b', 'meta-llama/llama-prompt-guard-2-86m', 'groq/compound', 'groq/compound-mini',
+    'allam-2-7b', 'playai-tts', 'canopylabs/orpheus-v1-english', 'whisper-large-v3-turbo', 'meta-llama/llama-4-scout-17b-16e-instruct'];
+  const m = modelleriSec(tam, {}, 'openai/gpt-oss-120b');
+  t('Groq toplantı/Ultron: Jarvis llama-3.3-70b, Friday başka aile (kimi), hakem 8b-instant', m.jarvis === 'llama-3.3-70b-versatile' && m.friday === 'moonshotai/kimi-k2-instruct' && m.hakem === 'llama-3.1-8b-instant', m);
+  const yasak = /guard|compound|qwen3|gpt-oss|tts|orpheus/;
+  t('Groq toplantı/Ultron: guard, compound, qwen3, gpt-oss, ses modeli seçilmez', ![m.jarvis, m.friday, m.hakem].some(x => yasak.test(x)), m);
+}
+{
+  const A = await import('./agent.js');
+  t('Groq token sınırı: 413 ve 429 "tokens per minute" tanınır, düz 429 tanınmaz',
+    A.tokenSiniriAsildi(new R.RouteLLMError(413, 'Request too large')) &&
+    A.tokenSiniriAsildi(new R.RouteLLMError(429, '{"error":{"message":"Rate limit reached ... on tokens per minute (TPM): Limit 8000"}}')) &&
+    !A.tokenSiniriAsildi(new R.RouteLLMError(429, 'requests per minute')));
+}
 const oa = ['gpt-4o-mini', 'gpt-5-mini', 'gpt-5.1-mini', 'gpt-4o-mini-tts', 'tts-1', 'whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-mini-audio-preview'];
 t('OpenAI: sohbet gpt-5.1-mini, ses gpt-4o-mini-tts, tanıma transcribe', P.modelSec(s('openai'), 'chat', oa) === 'gpt-5.1-mini' && P.modelSec(s('openai'), 'tts', oa) === 'gpt-4o-mini-tts' && P.modelSec(s('openai'), 'stt', oa) === 'gpt-4o-mini-transcribe');
+
+t('.env: başka sağlayıcının model adı (gemini- Groq\'ta) yok sayılır, Groq/OpenRouter adları korunur',
+  R.baskaSaglayicininModeli('groq', 'gemini-2.5-flash') && R.baskaSaglayicininModeli('groq', 'gpt-audio-1.5') && !R.baskaSaglayicininModeli('groq', 'openai/gpt-oss-120b')
+  && !R.baskaSaglayicininModeli('groq', 'whisper-large-v3-turbo') && !R.baskaSaglayicininModeli('openrouter', 'gemini-2.5-flash') && !R.baskaSaglayicininModeli('gemini', 'gemini-2.5-flash'));
 
 // ---------------------------------------------------------------- Ayar önceliği
 t('hiç ayar yok: demo, kurulum ekranı gerekli', R.MOCK && R.KAYNAK === 'yok' && B.beyinDurumu().kurulumGerekli);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { buildSystemPrompt } from './prompt.js';
-import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
+import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, VISION_MODEL, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
 import { TOOLS, runTool, type ToolProgress } from './tools.js';
 import { findNewsById } from './news.js';
 import { resolveFastPhoto, resolveSlowPhoto, type PhotoMode } from './photos.js';
@@ -18,6 +18,18 @@ import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import type { Device, Gorsel, GorselWithPhoto, JarvisReply, Photo, Sahne, StoredMessage } from './types.js';
 
 const MAX_ROUNDS = 5;
+
+/** Sağlayıcının dakikalık token / istek boyutu sınırı (Groq: 413 "Request too large", 429 "tokens per minute") */
+export const tokenSiniriAsildi = (e: RouteLLMError) =>
+  e.status === 413 || (e.status === 429 && /tokens per minute|\bTPM\b|request too large|rate_limit_exceeded.*tokens/i.test(e.body));
+
+/** Token sınırına takılınca geçilecek model: GROQ_YEDEK_MODEL ya da (Groq'ta) görüntü modeli */
+export function yedekModel(simdiki: string): string | null {
+  const env = process.env.GROQ_YEDEK_MODEL?.trim();
+  if (env && env !== simdiki) return env;
+  if (PROVIDER.id === 'groq' && VISION_MODEL && VISION_MODEL !== simdiki) return VISION_MODEL;
+  return null;
+}
 
 const normalizeTr = (s: string) => s.toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const isOpening = (s: Sahne) => normalizeTr(s.ses).startsWith(normalizeTr(BRIEF_OPENING));
@@ -387,7 +399,8 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     ...history.slice(-12).map(m => ({ role: m.role, content: m.text }) as ChatMessage),
     { role: 'user', content: userContent },
   ];
-  const model = opts.image ? PHOTO_MODEL : CHAT_MODEL;
+  let model = opts.image ? PHOTO_MODEL : CHAT_MODEL;
+  let kucultuldu = false;
 
   // Komut yoksa haber aracı hiç sunulmaz: Jarvis kendiliğinden gündem anlatamaz. Diğer araçlar her zaman açık.
   // Her aracın çıktısı toolText'e eklenir; verifyVisual sayı/grafik/harita/alıntı görsellerini bu gerçek veriyle doğrular.
@@ -404,6 +417,17 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     try {
       res = await routellmStream(body, (_d, full) => parser.push(full).forEach(enqueue));
     } catch (e) {
+      // Groq ücretsiz katmanı: istek dakikalık token sınırını aşınca (413 / 429 "tokens per minute") bir kez
+      // geçmiş kısaltılır ve yedek modele (GROQ_YEDEK_MODEL, yoksa görüntü modeli: Llama 4, daha yüksek sınır) geçilir
+      if (!kucultuldu && e instanceof RouteLLMError && tokenSiniriAsildi(e)) {
+        kucultuldu = true;
+        if (round === 0 && messages.length > 2) messages.splice(1, messages.length - 2);
+        const yedek = yedekModel(model);
+        console.warn(`[beyin] token sınırı aşıldı (HTTP ${e.status}); geçmiş kısaltıldı${yedek ? `, yedek model: ${yedek}` : ''}`);
+        if (yedek) model = yedek;
+        round--;
+        continue;
+      }
       if (forceNews && e instanceof RouteLLMError && e.status === 400) {
         forceNews = false; // sağlayıcı zorunlu tool_choice'u desteklemiyorsa 'auto' ile tekrar dene
         round--;
